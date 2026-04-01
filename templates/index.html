@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Invoice Risk Predictor</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; min-height: 100vh; padding: 2rem; }
+    h1 { text-align: center; color: #1a1a2e; font-size: 1.8rem; margin-bottom: 0.3rem; }
+    .subtitle { text-align: center; color: #666; margin-bottom: 2rem; font-size: 0.95rem; }
+    .container { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    .card { background: white; border-radius: 12px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .card h2 { font-size: 1rem; color: #444; margin-bottom: 1.2rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    label { display: block; font-size: 0.85rem; color: #555; margin-bottom: 5px; margin-top: 14px; }
+    input, select { width: 100%; padding: 9px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 0.95rem; color: #333; background: #fafafa; }
+    input:focus, select:focus { outline: none; border-color: #4f46e5; background: white; }
+    button { width: 100%; margin-top: 1.4rem; padding: 12px; background: #4f46e5; color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
+    button:hover { background: #3730a3; }
+    .result-placeholder { color: #aaa; text-align: center; padding: 3rem 0; font-size: 0.9rem; }
+    .risk-badge { display: inline-block; padding: 6px 18px; border-radius: 99px; font-weight: 700; font-size: 1rem; margin-bottom: 1rem; }
+    .LOW { background: #dcfce7; color: #166534; }
+    .MEDIUM { background: #fef9c3; color: #854d0e; }
+    .HIGH { background: #fee2e2; color: #991b1b; }
+    .score-big { font-size: 2.5rem; font-weight: 700; color: #1a1a2e; }
+    .score-label { font-size: 0.8rem; color: #888; margin-bottom: 1rem; }
+    .metric-row { display: flex; justify-content: space-between; font-size: 0.85rem; color: #555; margin: 6px 0; }
+    .metric-val { font-weight: 600; color: #333; }
+    .bar-row { margin: 8px 0; }
+    .bar-label { font-size: 0.8rem; color: #666; margin-bottom: 3px; display: flex; justify-content: space-between; }
+    .bar-track { background: #f0f0f0; border-radius: 99px; height: 7px; }
+    .bar-fill { height: 7px; border-radius: 99px; transition: width 0.6s ease; }
+    .rec-box { background: #f8f9ff; border-left: 3px solid #4f46e5; padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 0.88rem; color: #444; margin-top: 1rem; line-height: 1.5; }
+    @media (max-width: 600px) { .container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Invoice Risk Predictor</h1>
+  <p class="subtitle">Order-to-Cash Intelligence — predict payment risk before it's overdue</p>
+
+  <div class="container">
+    <div class="card">
+      <h2>Invoice Details</h2>
+      <label>Invoice Amount (USD)</label>
+      <input type="number" id="amount" placeholder="e.g. 15000" min="1" />
+
+      <label>Customer Type</label>
+      <select id="customer_type">
+        <option value="enterprise">Enterprise</option>
+        <option value="mid_market">Mid-Market</option>
+        <option value="smb" selected>SMB</option>
+        <option value="new">New Customer</option>
+      </select>
+
+      <label>Payment Terms</label>
+      <select id="payment_terms">
+        <option value="net15">Net 15</option>
+        <option value="net30" selected>Net 30</option>
+        <option value="net45">Net 45</option>
+        <option value="net60">Net 60</option>
+        <option value="net90">Net 90+</option>
+      </select>
+
+      <label>Days Since Invoice Sent</label>
+      <input type="number" id="days_sent" placeholder="e.g. 12" min="0" />
+
+      <label>Previous Late Payments (count)</label>
+      <input type="number" id="late_payments" placeholder="e.g. 2" min="0" />
+
+      <label>Industry</label>
+      <select id="industry">
+        <option value="tech">Technology</option>
+        <option value="retail">Retail</option>
+        <option value="manufacturing">Manufacturing</option>
+        <option value="healthcare">Healthcare</option>
+        <option value="construction">Construction</option>
+        <option value="finance">Finance</option>
+      </select>
+
+      <button onclick="predict()">Analyze Risk</button>
+    </div>
+
+    <div class="card" id="result-card">
+      <h2>Risk Assessment</h2>
+      <div id="result-content">
+        <p class="result-placeholder">Fill in the details and click "Analyze Risk"</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function predict() {
+      const amount = parseFloat(document.getElementById('amount').value);
+      if (!amount || amount <= 0) { alert('Please enter a valid invoice amount.'); return; }
+
+      const payload = {
+        amount: amount,
+        customer_type: document.getElementById('customer_type').value,
+        payment_terms: document.getElementById('payment_terms').value,
+        days_sent: parseInt(document.getElementById('days_sent').value) || 0,
+        late_payments: parseInt(document.getElementById('late_payments').value) || 0,
+        industry: document.getElementById('industry').value
+      };
+
+      try {
+        const res = await fetch('http://127.0.0.1:5000/predict', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        showResult(data);
+      } catch (err) {
+        alert('Could not connect to server. Make sure python app.py is running.');
+      }
+    }
+
+    function barColor(val) {
+      if (val >= 65) return '#ef4444';
+      if (val >= 35) return '#f59e0b';
+      return '#22c55e';
+    }
+
+    function showResult(d) {
+      const breakdown = d.breakdown;
+      document.getElementById('result-content').innerHTML = `
+        <span class="risk-badge ${d.risk_level}">${d.risk_level} RISK</span>
+        <div class="score-big">${d.risk_score}<span style="font-size:1rem;color:#aaa">/100</span></div>
+        <div class="score-label">Overall Risk Score</div>
+
+        <div class="metric-row"><span>On-time probability</span><span class="metric-val">${d.on_time_probability}</span></div>
+        <div class="metric-row"><span>Overdue days</span><span class="metric-val">${d.overdue_days}</span></div>
+
+        <div style="margin-top:1rem;">
+          ${bar('Invoice Amount', breakdown.amount_score)}
+          ${bar('Customer Type', breakdown.customer_score)}
+          ${bar('Payment Terms', breakdown.terms_score)}
+          ${bar('Payment History', breakdown.behavior_score)}
+          ${bar('Invoice Aging', breakdown.aging_score)}
+        </div>
+
+        <div class="rec-box">${d.recommendation}</div>
+      `;
+    }
+
+    function bar(label, val) {
+      return `<div class="bar-row">
+        <div class="bar-label"><span>${label}</span><span>${val}</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${val}%;background:${barColor(val)}"></div></div>
+      </div>`;
+    }
+  </script>
+</body>
+</html>
+
+
+
